@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Чекер «Морковск» — выигрышные жёлтым</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+        }
+        h1 {
+            color: #2d6a4f;
+            margin: 0 0 8px 0;
+            font-size: 28px;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 20px;
+            font-size: 15px;
+        }
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 6px;
+            margin-top: 16px;
+            color: #2d6a4f;
+        }
+        textarea, input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #d2d6dc;
+            border-radius: 8px;
+            font-size: 15px;
+            box-sizing: border-box;
+            font-family: monospace;
+            resize: vertical;
+        }
+        textarea {
+            min-height: 120px;
+        }
+        .button-group {
+            margin: 20px 0;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        button {
+            background: #2d6a4f;
+            color: white;
+            border: none;
+            padding: 12px 28px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background: #40916c;
+        }
+        button.secondary {
+            background: #6c757d;
+        }
+        button.secondary:hover {
+            background: #5a6268;
+        }
+        .example {
+            background: #f8f9fa;
+            border-left: 4px solid #2d6a4f;
+            padding: 10px 14px;
+            border-radius: 4px;
+            font-size: 14px;
+            color: #495057;
+            margin-bottom: 16px;
+            font-family: monospace;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th {
+            background: #2d6a4f;
+            color: white;
+            padding: 10px;
+            text-align: left;
+            font-size: 14px;
+        }
+        td {
+            padding: 10px;
+            border-bottom: 1px solid #e9ecef;
+            font-size: 14px;
+            vertical-align: top;
+        }
+        /* Подсветка выигрышных билетов (≥2 совпадений) */
+        .win-highlight {
+            background-color: #fff9c4;  /* светло-жёлтый */
+        }
+        .win-status {
+            font-weight: bold;
+            color: #f57f17;  /* тёмно-жёлтый для текста статуса */
+        }
+        .no-win {
+            color: #6c757d;
+        }
+        .summary {
+            font-size: 16px;
+            font-weight: bold;
+            color: #2d6a4f;
+            margin-top: 16px;
+            background: #f1f8f6;
+            padding: 12px;
+            border-radius: 8px;
+        }
+        .error {
+            color: #c0392b;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🥕 Чекер билетов «Морковск»</h1>
+    <p class="subtitle">Приоритет: сначала билеты с угаданным вторым полем. Выигрышные (≥2 совпадений) выделены жёлтым.</p>
+
+    <div class="example">
+        📋 Формат билетов и розыгрыша: <strong>числа_поля1 + число_поля2</strong><br>
+        Числа можно вводить через пробел, запятую, табуляцию. Пример:<br>
+        <em>1 5 12 13 22 29 34 + 26</em> или <em>1,5,12,13,22,29,34 + 26</em>
+    </div>
+
+    <label for="draw">🔢 Введите числа текущего розыгрыша:</label>
+    <input type="text" id="draw" placeholder="Например: 5 10 12 15 18 19 20 + 2">
+
+    <label for="tickets">🎟️ Вставьте свои билеты (каждый с новой строки):</label>
+    <textarea id="tickets" placeholder="1 5 12 13 22 29 34 + 26&#10;10 12 14 16 18 20 5 + 1&#10;..."></textarea>
+
+    <div class="button-group">
+        <button onclick="checkTickets()">🔍 Проверить (жёлтый — выигрыш)</button>
+        <button class="secondary" onclick="clearFields()">🗑️ Очистить</button>
+    </div>
+
+    <div id="results"></div>
+</div>
+
+<script>
+    function parseTicketLine(line) {
+        const cleaned = line.trim();
+        if (!cleaned) throw new Error('Пустая строка');
+
+        const plusIndex = cleaned.lastIndexOf('+');
+        if (plusIndex === -1) throw new Error('Отсутствует знак "+" между полями');
+        
+        const leftPart = cleaned.substring(0, plusIndex).trim();
+        const rightPart = cleaned.substring(plusIndex + 1).trim();
+
+        if (!leftPart || !rightPart) throw new Error('Пустое одно из полей');
+
+        const leftNumbers = leftPart.split(/[\s,]+/).map(s => parseInt(s, 10)).filter(n => !isNaN(n));
+        if (leftNumbers.length === 0) throw new Error('Не найдены числа в первом поле');
+
+        const rightNumber = parseInt(rightPart, 10);
+        if (isNaN(rightNumber)) throw new Error(`Некорректное число второго поля: "${rightPart}"`);
+
+        return {
+            field1: new Set(leftNumbers),
+            field2: rightNumber
+        };
+    }
+
+    function checkTickets() {
+        const drawInput = document.getElementById('draw').value.trim();
+        const ticketsInput = document.getElementById('tickets').value.trim();
+        const resultsDiv = document.getElementById('results');
+        
+        resultsDiv.innerHTML = '';
+
+        if (!drawInput) {
+            resultsDiv.innerHTML = '<p class="error">Пожалуйста, введите числа розыгрыша</p>';
+            return;
+        }
+        if (!ticketsInput) {
+            resultsDiv.innerHTML = '<p class="error">Пожалуйста, введите хотя бы один билет</p>';
+            return;
+        }
+
+        let draw;
+        try {
+            draw = parseTicketLine(drawInput);
+        } catch (e) {
+            resultsDiv.innerHTML = `<p class="error">Ошибка в розыгрыше: ${e.message}</p>`;
+            return;
+        }
+
+        const ticketLines = ticketsInput.split('\n').filter(line => line.trim() !== '');
+        if (ticketLines.length === 0) {
+            resultsDiv.innerHTML = '<p class="error">Нет билетов для проверки</p>';
+            return;
+        }
+
+        const results = [];
+
+        for (let i = 0; i < ticketLines.length; i++) {
+            const line = ticketLines[i];
+            let ticket;
+            try {
+                ticket = parseTicketLine(line);
+            } catch (e) {
+                results.push({
+                    index: i + 1,
+                    line: line,
+                    error: e.message
+                });
+                continue;
+            }
+
+            const matchSet = new Set([...ticket.field1].filter(x => draw.field1.has(x)));
+            const matchCount = matchSet.size;
+            const bonusMatch = (ticket.field2 === draw.field2);
+
+            const matchedNumbers = matchSet.size > 0 
+                ? [...matchSet].sort((a,b) => a-b).join(', ') 
+                : 'нет';
+
+            results.push({
+                index: i + 1,
+                line: line,
+                matchCount: matchCount,
+                matchedNumbers: matchedNumbers,
+                bonusMatch: bonusMatch,
+                isWin: matchCount >= 2  // только от 2 совпадений
+            });
+        }
+
+        // СОРТИРОВКА: сначала угадавшие второе поле, потом неугадавшие;
+        // внутри каждой группы — по убыванию совпадений в первом поле.
+        results.sort((a, b) => {
+            if (a.bonusMatch !== b.bonusMatch) {
+                return a.bonusMatch ? -1 : 1;
+            }
+            return b.matchCount - a.matchCount;
+        });
+
+        let html = `<table>
+            <thead>
+                <tr>
+                    <th>Исх. №</th>
+                    <th>Билет</th>
+                    <th>Совп. в 1-м поле</th>
+                    <th>Совпавшие числа</th>
+                    <th>Второе поле</th>
+                    <th>Статус</th>
+                </tr>
+            </thead>
+            <tbody>`;
+
+        for (const r of results) {
+            if (r.error) {
+                html += `<tr>
+                    <td>${r.index}</td>
+                    <td>${escapeHtml(r.line)}</td>
+                    <td colspan="4" class="error">Ошибка: ${r.error}</td>
+                </tr>`;
+                continue;
+            }
+
+            // Определяем класс строки: жёлтый, если выигрышный
+            const rowClass = r.isWin ? 'win-highlight' : '';
+            const bonusText = r.bonusMatch ? '✅ угадано' : '❌ нет';
+            const statusText = r.isWin ? 'Выигрыш (≥2 совп.)' : 'Нет выигрыша';
+            const statusClass = r.isWin ? 'win-status' : 'no-win';
+
+            html += `<tr class="${rowClass}">
+                <td>${r.index}</td>
+                <td>${escapeHtml(r.line)}</td>
+                <td>${r.matchCount}</td>
+                <td>${r.matchedNumbers}</td>
+                <td>${bonusText}</td>
+                <td class="${statusClass}">${statusText}</td>
+            </tr>`;
+        }
+
+        html += `</tbody></table>
+            <div class="summary">
+                📊 Всего билетов: ${ticketLines.length}<br>
+                🎯 Угадано второе поле: ${results.filter(r => r.bonusMatch).length}<br>
+                🏆 Выигрышных (≥2 совп.): ${results.filter(r => r.isWin).length}
+            </div>`;
+
+        resultsDiv.innerHTML = html;
+    }
+
+    function clearFields() {
+        document.getElementById('draw').value = '';
+        document.getElementById('tickets').value = '';
+        document.getElementById('results').innerHTML = '';
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+</script>
+</body>
+</html>
